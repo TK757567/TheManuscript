@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% block title %}Admin — Draconian CMS{% endblock %}
+
+{% block content %}
+<h2 style="margin-bottom:1.5rem;">Administration</h2>
+
+<!-- Stats row -->
+<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:1rem;margin-bottom:1.5rem;">
+  {% for label, val in [('Users', stats.users), ('Posts', stats.posts), ('Comments', stats.comments)] %}
+  <div class="card" style="text-align:center;">
+    <div style="font-size:2rem;font-weight:700;color:#3a86ff;">{{ val }}</div>
+    <div style="color:#666;">{{ label }}</div>
+  </div>
+  {% endfor %}
+</div>
+
+<!-- Log viewer -->
+<div class="card">
+  <h3 style="margin-bottom:1rem;">Log Viewer</h3>
+  <form id="log-form" style="display:flex;gap:.6rem;flex-wrap:wrap;margin-bottom:1rem;">
+    <select id="log-file" style="width:160px;">
+      <option value="app.log">app.log</option>
+      <option value="error.log">error.log</option>
+      <option value="access.log">access.log</option>
+    </select>
+    <input id="log-search" placeholder="Search term…" style="flex:1;min-width:200px;">
+    <button type="submit" class="btn btn-primary">View</button>
+  </form>
+  <pre id="log-output" style="background:#111;color:#0f0;padding:1rem;border-radius:4px;max-height:300px;overflow:auto;font-size:.8rem;white-space:pre-wrap;"></pre>
+</div>
+
+<!-- Theme upload -->
+<div class="card">
+  <h3 style="margin-bottom:1rem;">Upload Theme</h3>
+  <form action="/admin/themes/upload" method="post" enctype="multipart/form-data" style="display:flex;gap:.6rem;align-items:flex-end;flex-wrap:wrap;">
+    <div style="flex:1;">
+      <label>ZIP archive</label>
+      <input type="file" name="theme_archive" accept=".zip" required>
+    </div>
+    <button type="submit" class="btn btn-primary">Install Theme</button>
+  </form>
+</div>
+
+<!-- Backup -->
+<div class="card">
+  <h3 style="margin-bottom:1rem;">Database Backup</h3>
+  <form action="/admin/backup" method="post" style="display:flex;gap:.6rem;align-items:flex-end;">
+    <div style="flex:1;">
+      <label>Label</label>
+      <input name="label" value="manual" placeholder="backup label">
+    </div>
+    <button type="submit" class="btn btn-primary">Create Backup</button>
+  </form>
+</div>
+
+<!-- Activity search -->
+<div class="card">
+  <h3 style="margin-bottom:1rem;">Activity Search</h3>
+  <form id="act-form" style="display:flex;gap:.6rem;">
+    <input id="act-query" placeholder="Display name…" style="flex:1;">
+    <button type="submit" class="btn btn-primary">Search</button>
+  </form>
+  <pre id="act-output" style="background:#f5f5f5;padding:1rem;border-radius:4px;max-height:200px;overflow:auto;font-size:.8rem;margin-top:1rem;"></pre>
+</div>
+
+<!-- Network diagnostics -->
+<div class="card">
+  <h3 style="margin-bottom:1rem;">Network Diagnostics</h3>
+  <form id="ping-form" style="display:flex;gap:.6rem;flex-wrap:wrap;align-items:flex-end;">
+    <div>
+      <label>Host</label>
+      <input id="ping-host" placeholder="8.8.8.8" style="width:200px;">
+    </div>
+    <div>
+      <label>Count</label>
+      <input id="ping-count" value="4" style="width:70px;">
+    </div>
+    <button type="submit" class="btn btn-primary">Ping</button>
+  </form>
+  <pre id="ping-output" style="background:#111;color:#0f0;padding:1rem;border-radius:4px;max-height:200px;overflow:auto;font-size:.8rem;margin-top:1rem;white-space:pre-wrap;"></pre>
+</div>
+
+<script>
+const headers = {'Content-Type': 'application/x-www-form-urlencoded'};
+
+document.getElementById('log-form').addEventListener('submit', function(e) {
+  e.preventDefault();
+  var params = new URLSearchParams({
+    file: document.getElementById('log-file').value,
+    search: document.getElementById('log-search').value
+  });
+  fetch('/admin/logs?' + params, {credentials:'include'})
+    .then(r => r.json())
+    .then(d => { document.getElementById('log-output').textContent = (d.lines || []).join('\n') || '(empty)'; });
+});
+
+document.getElementById('act-form').addEventListener('submit', function(e) {
+  e.preventDefault();
+  var params = new URLSearchParams({display_name: document.getElementById('act-query').value});
+  fetch('/admin/activity/search?' + params, {credentials:'include'})
+    .then(r => r.json())
+    .then(d => { document.getElementById('act-output').textContent = JSON.stringify(d.results, null, 2); });
+});
+
+document.getElementById('ping-form').addEventListener('submit', function(e) {
+  e.preventDefault();
+  var body = new URLSearchParams({
+    host: document.getElementById('ping-host').value,
+    count: document.getElementById('ping-count').value
+  });
+  fetch('/admin/diag/ping', {method:'POST', headers:headers, body:body, credentials:'include'})
+    .then(r => r.json())
+    .then(d => { document.getElementById('ping-output').textContent = d.output || d.error; });
+});
+</script>
+{% endblock %}

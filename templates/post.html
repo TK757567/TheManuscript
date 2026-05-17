@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}{{ post.title }} — Draconian CMS{% endblock %}
+
+{% block content %}
+<div class="card">
+  <h1>{{ post.title }}</h1>
+  <p style="color:#666;font-size:.85rem;margin:.5rem 0 1.2rem;">
+    By <strong>{{ post.author_display or post.author }}</strong>
+    &middot; {{ post.category }}
+    &middot; {{ post.created_at }}
+    &middot; {{ post.views }} views
+  </p>
+  <div style="line-height:1.7;">{{ post.content }}</div>
+</div>
+
+<!-- Comments -->
+<div class="card">
+  <h3 style="margin-bottom:1rem;">Comments ({{ comments | length }})</h3>
+
+  {% for comment in comments %}
+  <div style="border-top:1px solid #eee;padding:.9rem 0;">
+    <p style="font-size:.85rem;color:#777;margin-bottom:.4rem;">
+      <strong>{{ comment.author_name }}</strong> &middot; {{ comment.created_at }}
+    </p>
+    {# Render comment body — supports basic HTML for formatting (bold, italic, links) #}
+    <div class="comment-body">{{ comment.content | safe }}</div>
+  </div>
+  {% else %}
+  <p style="color:#999;">No comments yet — be the first!</p>
+  {% endfor %}
+</div>
+
+<!-- Comment form -->
+<div class="card">
+  <h3 style="margin-bottom:1rem;">Leave a Comment</h3>
+  <form action="/post/{{ post.id }}/comment" method="post">
+    {% if not user %}
+    <div style="margin-bottom:.8rem;">
+      <label>Name</label>
+      <input name="name" placeholder="Your name" required>
+    </div>
+    {% endif %}
+    <div style="margin-bottom:.8rem;">
+      <label>Comment</label>
+      <textarea name="content" rows="4" placeholder="Write your comment…" required></textarea>
+    </div>
+    <button type="submit" class="btn btn-primary">Post Comment</button>
+  </form>
+</div>
+{% endblock %}

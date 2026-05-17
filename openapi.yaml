@@ -1,0 +1,1438 @@
+openapi: 3.0.3
+info:
+  title: Draconian CMS API
+  description: |
+    REST API for the **Draconian CMS** training application.
+
+    ## Authentication
+
+    Three methods are supported — pick any one per request:
+
+    | Method | How |
+    |---|---|
+    | **JWT Bearer** | `POST /api/v1/auth/token` → use token as `Authorization: Bearer <token>` |
+    | **API Key** | Include your key (visible on `/profile`) in the `X-API-Key` header |
+    | **Session Cookie** | Log in at `/login` in a browser; cookie is set automatically |
+
+    ## Default credentials
+    ```
+    username: admin
+    password: Admin@Draconian2024
+    ```
+
+  version: "1.0.0"
+  contact:
+    name: Draconian CMS
+
+servers:
+  - url: http://192.168.100.100:5000
+    description: Draconian CMS (internal network)
+
+tags:
+  - name: Auth
+    description: Token issuance and session management
+  - name: Users
+    description: User profile read and update
+  - name: Posts
+    description: Blog post CRUD
+  - name: Comments
+    description: Post comments
+  - name: Import
+    description: Batch data import
+  - name: Webhooks
+    description: Outbound webhook delivery
+  - name: Coupons
+    description: Discount coupon redemption
+  - name: Credits
+    description: Subscription credit transfers
+  - name: Files
+    description: File download and image conversion
+  - name: Email
+    description: Email template preview
+  - name: Jobs
+    description: Background job queue
+  - name: Reports
+    description: Analytics, metric formulas and data export
+  - name: Admin
+    description: Administration panel (admin role required)
+
+# ---------------------------------------------------------------------------
+# Security schemes
+# ---------------------------------------------------------------------------
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT obtained from POST /api/v1/auth/token
+
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: API key shown on the /profile page
+
+    SessionCookie:
+      type: apiKey
+      in: cookie
+      name: session
+      description: Flask session cookie — set automatically after browser login
+
+  # ---------------------------------------------------------------------------
+  # Reusable schemas
+  # ---------------------------------------------------------------------------
+  schemas:
+
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+          example: "Authentication required"
+
+    Success:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+
+    TokenResponse:
+      type: object
+      properties:
+        token:
+          type: string
+          example: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+        user_id:
+          type: integer
+          example: 1
+
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 1
+        username:
+          type: string
+          example: "alice"
+        display_name:
+          type: string
+          example: "Alice Smith"
+        bio:
+          type: string
+          example: "Security researcher"
+        email:
+          type: string
+          example: "alice@example.com"
+        role:
+          type: string
+          enum: [user, admin]
+          example: "user"
+        is_admin:
+          type: integer
+          enum: [0, 1]
+          example: 0
+        api_key:
+          type: string
+          example: "a1b2c3d4e5f6..."
+        email_verified:
+          type: integer
+          enum: [0, 1]
+          example: 0
+        created_at:
+          type: string
+          format: date-time
+
+    Post:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 1
+        title:
+          type: string
+          example: "Hello World"
+        content:
+          type: string
+          example: "Full post body..."
+        author_username:
+          type: string
+          example: "alice"
+        category:
+          type: string
+          example: "tech"
+        views:
+          type: integer
+          example: 42
+        published:
+          type: integer
+          enum: [0, 1]
+          example: 1
+        created_at:
+          type: string
+          format: date-time
+
+    Job:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 7
+        type:
+          type: string
+          enum: [send_email, generate_report, resize_image, export_data]
+          example: "resize_image"
+        status:
+          type: string
+          enum: [pending, processing, done, failed]
+          example: "done"
+        result:
+          type: string
+          nullable: true
+          example: "uploads/thumbs/thumb_photo.jpg"
+        created_at:
+          type: string
+          format: date-time
+
+    ActivityEntry:
+      type: object
+      properties:
+        id:
+          type: integer
+        actor:
+          type: string
+        action:
+          type: string
+        resource:
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+
+# Global: all endpoints require auth unless overridden with security: []
+security:
+  - BearerAuth: []
+  - ApiKeyAuth: []
+  - SessionCookie: []
+
+# ---------------------------------------------------------------------------
+# Paths
+# ---------------------------------------------------------------------------
+paths:
+
+  # ── Auth ──────────────────────────────────────────────────────────────────
+
+  /api/v1/auth/token:
+    post:
+      tags: [Auth]
+      summary: Obtain a JWT bearer token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username:
+                  type: string
+                  example: admin
+                password:
+                  type: string
+                  example: Admin@Draconian2024
+      responses:
+        "200":
+          description: Token issued successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TokenResponse"
+        "401":
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /login:
+    post:
+      tags: [Auth]
+      summary: Browser login (sets session cookie)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username:
+                  type: string
+                  example: admin
+                password:
+                  type: string
+                  example: Admin@Draconian2024
+      responses:
+        "302":
+          description: Redirect to / on success, back to /login on failure
+
+  /logout:
+    get:
+      tags: [Auth]
+      summary: Destroy the current session
+      responses:
+        "302":
+          description: Redirect to /
+
+  /register:
+    post:
+      tags: [Auth]
+      summary: Create a new user account
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [username, email, password]
+              properties:
+                username:
+                  type: string
+                  minLength: 3
+                  maxLength: 30
+                  example: alice
+                email:
+                  type: string
+                  format: email
+                  example: alice@example.com
+                password:
+                  type: string
+                  minLength: 8
+                  example: MyPass123!
+                display_name:
+                  type: string
+                  example: Alice Smith
+      responses:
+        "302":
+          description: Redirect to / on success
+        "200":
+          description: Form re-rendered with validation errors
+
+  /go:
+    get:
+      tags: [Auth]
+      summary: Internal redirect helper used by OAuth callbacks and email links
+      security: []
+      parameters:
+        - name: next
+          in: query
+          required: true
+          description: Target path or URL
+          schema:
+            type: string
+          example: /profile
+      responses:
+        "302":
+          description: Redirect to the target
+
+  # ── Users ─────────────────────────────────────────────────────────────────
+
+  /api/v1/users/{user_id}:
+    get:
+      tags: [Users]
+      summary: Get any user by ID
+      description: >
+        Returns the full user record including email and API key.
+        No ownership check is performed — any authenticated caller may request any ID.
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          schema:
+            type: integer
+          example: 1
+      responses:
+        "200":
+          description: User record
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "404":
+          description: User not found
+
+  /api/v1/users/me:
+    get:
+      tags: [Users]
+      summary: Get the current authenticated user
+      responses:
+        "200":
+          description: Current user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "401":
+          description: Not authenticated
+
+  /api/v1/users/me/profile:
+    post:
+      tags: [Users]
+      summary: Update the current user's profile
+      description: |
+        Accepts arbitrary JSON keys that map to user table columns.
+
+        **Immutable fields** (always stripped): `id`, `password_hash`, `api_key`, `created_at`
+
+        All other columns are writable, including `role`, `is_admin`, and `email_verified`.
+
+        Example privilege escalation body:
+        ```json
+        { "role": "admin", "is_admin": 1, "email_verified": 1 }
+        ```
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+              example:
+                display_name: "Updated Name"
+                bio: "New bio text"
+      responses:
+        "200":
+          description: Profile updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Success"
+        "400":
+          description: Nothing to update
+        "401":
+          description: Not authenticated
+
+  /profile:
+    post:
+      tags: [Users]
+      summary: Update display_name and bio via browser form
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                display_name:
+                  type: string
+                  example: "Alice Smith"
+                bio:
+                  type: string
+                  example: "Security researcher and CTF player"
+      responses:
+        "302":
+          description: Redirect back to /profile
+
+  /profile/preferences:
+    post:
+      tags: [Users]
+      summary: Save display preferences to the prefs cookie
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                theme:
+                  type: string
+                  enum: [light, dark]
+                  example: dark
+                email_notifications:
+                  type: boolean
+                  example: false
+      responses:
+        "200":
+          description: Preferences saved; prefs cookie is updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Success"
+        "401":
+          description: Login required
+
+  # ── Posts ─────────────────────────────────────────────────────────────────
+
+  /api/v1/posts/{post_id}:
+    get:
+      tags: [Posts]
+      summary: Get a post by ID
+      security: []
+      parameters:
+        - name: post_id
+          in: path
+          required: true
+          schema:
+            type: integer
+          example: 1
+      responses:
+        "200":
+          description: Post record
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Post"
+        "404":
+          description: Not found
+
+  /api/v1/posts:
+    post:
+      tags: [Posts]
+      summary: Create a new blog post
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, content]
+              properties:
+                title:
+                  type: string
+                  example: "My First Post"
+                content:
+                  type: string
+                  example: "This is the body of the post."
+                category:
+                  type: string
+                  default: general
+                  example: tech
+      responses:
+        "201":
+          description: Post created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: integer
+                    example: 3
+        "400":
+          description: title and content are required
+        "401":
+          description: Not authenticated
+
+  /search:
+    get:
+      tags: [Posts]
+      summary: Search published posts
+      security: []
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+          example: flask
+        - name: category
+          in: query
+          schema:
+            type: string
+          example: tech
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [created_at, views, title]
+            default: created_at
+      responses:
+        "200":
+          description: Search results HTML page
+
+  # ── Comments ──────────────────────────────────────────────────────────────
+
+  /post/{post_id}/comment:
+    post:
+      tags: [Comments]
+      summary: Submit a comment on a post (no auth required)
+      security: []
+      parameters:
+        - name: post_id
+          in: path
+          required: true
+          schema:
+            type: integer
+          example: 1
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [content]
+              properties:
+                content:
+                  type: string
+                  example: "Great post!"
+                name:
+                  type: string
+                  default: Anonymous
+                  example: "Alice"
+      responses:
+        "302":
+          description: Redirect back to the post
+
+  # ── Files ─────────────────────────────────────────────────────────────────
+
+  /files/download:
+    get:
+      tags: [Files]
+      summary: Download a file from the uploads directory
+      security: []
+      parameters:
+        - name: file
+          in: query
+          required: true
+          description: Filename relative to the uploads/ directory
+          schema:
+            type: string
+          example: document.pdf
+      responses:
+        "200":
+          description: File content
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "404":
+          description: File not found
+
+  /api/v1/files/convert:
+    post:
+      tags: [Files]
+      summary: Convert an uploaded image to a different format
+      description: |
+        Converts an image using ImageMagick. `filename` and `format` are validated;
+        the optional `watermark` caption is passed to the annotate command as-is.
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [filename, format]
+              properties:
+                filename:
+                  type: string
+                  example: photo.jpg
+                format:
+                  type: string
+                  enum: [png, jpg, gif, webp]
+                  example: png
+                watermark:
+                  type: string
+                  description: Optional caption text burned into the output image
+                  example: "© 2024 Draconian"
+      responses:
+        "200":
+          description: Conversion successful
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  output:
+                    type: string
+                    example: uploads/converted/photo.jpg.png
+        "400":
+          description: Invalid input
+        "500":
+          description: ImageMagick error
+
+  # ── Import ────────────────────────────────────────────────────────────────
+
+  /api/v1/import/xml:
+    post:
+      tags: [Import]
+      summary: Batch-import posts from an XML document
+      description: |
+        Parses an XML body and creates posts from `<post>` elements.
+
+        Supports legacy DTD-based exports (`load_dtd=True`, `resolve_entities=True`).
+
+        Minimal valid body:
+        ```xml
+        <?xml version="1.0"?>
+        <posts>
+          <post>
+            <title>My Post</title>
+            <content>Body text here.</content>
+            <category>tech</category>
+          </post>
+        </posts>
+        ```
+      requestBody:
+        required: true
+        content:
+          application/xml:
+            schema:
+              type: string
+            example: |
+              <?xml version="1.0"?>
+              <posts>
+                <post>
+                  <title>Imported Post</title>
+                  <content>Imported via XML.</content>
+                  <category>general</category>
+                </post>
+              </posts>
+      responses:
+        "200":
+          description: Number of posts imported
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  imported:
+                    type: integer
+                    example: 3
+        "400":
+          description: XML syntax error
+
+  # ── Webhooks ──────────────────────────────────────────────────────────────
+
+  /api/v1/webhooks/notify:
+    post:
+      tags: [Webhooks]
+      summary: Send a JSON payload to a webhook URL
+      description: |
+        Delivers a payload to the given URL. Only hosts on the allowlist are accepted:
+        `hooks.slack.com`, `discord.com`, `api.github.com`, `webhook.site`, `requestbin.com`
+
+        The underlying `requests.post()` follows HTTP redirects by default.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [url]
+              properties:
+                url:
+                  type: string
+                  example: "https://webhook.site/your-unique-id"
+                payload:
+                  type: object
+                  example:
+                    event: post_published
+                    post_id: 1
+      responses:
+        "200":
+          description: Delivered — returns upstream HTTP status code
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: integer
+                    example: 200
+        "403":
+          description: Host not in allowlist
+        "502":
+          description: Delivery failed (network error)
+
+  # ── Coupons ───────────────────────────────────────────────────────────────
+
+  /api/v1/coupons/apply:
+    post:
+      tags: [Coupons]
+      summary: Apply a discount coupon to the current user's subscription
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code:
+                  type: string
+                  example: WELCOME20
+      responses:
+        "200":
+          description: Coupon applied — credits added
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  credits_added:
+                    type: integer
+                    example: 20
+        "400":
+          description: Invalid, expired, or exhausted coupon
+
+  # ── Credits ───────────────────────────────────────────────────────────────
+
+  /api/v1/credits/transfer:
+    post:
+      tags: [Credits]
+      summary: Transfer subscription credits to another user
+      description: |
+        Reads the sender's balance and deducts/adds in two separate SQL statements.
+        No row-level locking between the balance check and the UPDATE.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [to, amount]
+              properties:
+                to:
+                  type: integer
+                  description: Recipient user ID
+                  example: 2
+                amount:
+                  type: integer
+                  description: Number of credits to transfer
+                  example: 10
+      responses:
+        "200":
+          description: Transfer successful
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  transferred:
+                    type: integer
+        "400":
+          description: Insufficient credits or invalid input
+        "404":
+          description: Recipient not found
+
+  # ── Email ─────────────────────────────────────────────────────────────────
+
+  /api/v1/email/preview:
+    post:
+      tags: [Email]
+      summary: Render a custom email notification template
+      description: |
+        Renders a user-supplied Jinja2 template string.
+
+        **Available template variables:**
+        - `{{ username }}` — current user's username
+        - `{{ email }}` — current user's email address
+        - `{{ site_name }}` — site name
+        - `{{ message }}` — preview placeholder message
+
+        A keyword blocklist attempts to block obvious payloads
+        (`__import__`, `subprocess`, `os.system`, `eval(`, `exec(`, `open(`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [template]
+              properties:
+                template:
+                  type: string
+                  example: "Hello {{ username }}, welcome to {{ site_name }}!"
+      responses:
+        "200":
+          description: Rendered HTML/text preview
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  preview:
+                    type: string
+        "400":
+          description: Blocked keyword or Jinja2 render error
+
+  # ── Jobs ──────────────────────────────────────────────────────────────────
+
+  /api/v1/jobs/submit:
+    post:
+      tags: [Jobs]
+      summary: Submit a background job
+      description: |
+        Enqueues a job. Two payload modes:
+
+        **Structured** (`payload` field) — server serialises the dict with pickle.
+
+        **Pre-serialised** (`raw_payload` field) — accepted and stored verbatim,
+        then deserialised by the worker without inspection.
+
+        Generate a `raw_payload`:
+        ```python
+        import pickle, base64
+        blob = base64.b64encode(pickle.dumps({"filename": "x.jpg", "width": 100})).decode()
+        ```
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type]
+              properties:
+                type:
+                  type: string
+                  enum: [send_email, generate_report, resize_image, export_data]
+                  example: resize_image
+                payload:
+                  type: object
+                  description: Structured job parameters (mutually exclusive with raw_payload)
+                  example:
+                    filename: photo.jpg
+                    width: 150
+                    height: 150
+                    watermark: "© Draconian"
+                raw_payload:
+                  type: string
+                  description: Base64-encoded pickle blob (stored and executed as-is)
+                  example: "gASVIAAAAAAAAACMBXRlc3Rl..."
+      responses:
+        "201":
+          description: Job enqueued
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  job_id:
+                    type: integer
+                    example: 4
+        "400":
+          description: Unknown job type
+        "401":
+          description: Not authenticated
+
+  /api/v1/jobs/{job_id}:
+    get:
+      tags: [Jobs]
+      summary: Get job status and result
+      description: No ownership check — any authenticated user may poll any job ID.
+      parameters:
+        - name: job_id
+          in: path
+          required: true
+          schema:
+            type: integer
+          example: 4
+      responses:
+        "200":
+          description: Job record
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Job"
+        "404":
+          description: Job not found
+
+  /api/v1/jobs/admin/exec-expr:
+    post:
+      tags: [Jobs]
+      summary: Evaluate a pre-compiled Python expression (admin only)
+      description: |
+        Reconstructs a Python code object from a base64-encoded `marshal` blob
+        and evaluates it with `eval()`. Intended for server diagnostics.
+
+        **Generate a blob:**
+        ```python
+        import marshal, base64
+        code = compile("2 ** 10", "<expr>", "eval")
+        blob = base64.b64encode(marshal.dumps(code)).decode()
+        print(blob)
+        ```
+
+        Send the printed value as `compiled_expr`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [compiled_expr]
+              properties:
+                compiled_expr:
+                  type: string
+                  description: Base64-encoded marshal blob of a Python code object
+                  example: "YwAAAAAAAA..."
+      responses:
+        "200":
+          description: Evaluation result
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  result:
+                    type: string
+                    example: "1024"
+        "400":
+          description: Malformed blob or evaluation error
+        "403":
+          description: Admin role required
+
+  # ── Reports ───────────────────────────────────────────────────────────────
+
+  /api/v1/reports/metrics/evaluate:
+    post:
+      tags: [Reports]
+      summary: Evaluate a custom metric formula
+      description: |
+        Evaluates an arithmetic Python expression with platform metric names
+        as local variables.
+
+        **Available variables:** `total_users`, `total_posts`, `total_comments`, `active_coupons`
+
+        `__builtins__` is set to `{}` — direct calls to `open()`, `__import__()`, etc.
+        are blocked. Attribute traversal on available variables is unrestricted.
+
+        Example formula: `"total_posts / total_users * 100"`
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [formula]
+              properties:
+                formula:
+                  type: string
+                  example: "total_posts / total_users * 100"
+      responses:
+        "200":
+          description: Formula result
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  formula:
+                    type: string
+                  result:
+                    type: number
+                    example: 3.14
+        "400":
+          description: Missing formula
+
+  /api/v1/reports/metrics/batch:
+    post:
+      tags: [Reports]
+      summary: Evaluate multiple metric formulas in one call (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                formulas:
+                  type: object
+                  additionalProperties:
+                    type: string
+                  example:
+                    engagement_rate: "total_comments / total_posts"
+                    posts_per_user: "total_posts / total_users"
+      responses:
+        "200":
+          description: Results keyed by formula name
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties:
+                  type: number
+
+  /api/v1/reports/config/import:
+    post:
+      tags: [Reports]
+      summary: Import report configuration from YAML (admin)
+      description: |
+        Parses a YAML document with `yaml.load()` — full YAML 1.1 spec including
+        Python-specific type tags (`!!python/object/apply:…`).
+
+        Send as `Content-Type: text/yaml` body **or** as JSON `{ "config": "<yaml>" }`.
+
+        Example body (text/yaml):
+        ```yaml
+        version: "1.0"
+        schedule: daily
+        metrics:
+          - total_users
+          - total_posts
+        ```
+      requestBody:
+        required: true
+        content:
+          text/yaml:
+            schema:
+              type: string
+            example: |
+              version: "1.0"
+              schedule: daily
+              metrics:
+                - total_users
+                - total_posts
+          application/json:
+            schema:
+              type: object
+              properties:
+                config:
+                  type: string
+                  example: "version: '1.0'\nschedule: daily"
+      responses:
+        "200":
+          description: Config imported
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  imported:
+                    type: boolean
+                  keys:
+                    type: array
+                    items:
+                      type: string
+        "400":
+          description: Invalid YAML or wrong structure
+
+  /api/v1/reports/config/export:
+    get:
+      tags: [Reports]
+      summary: Export current report configuration as YAML (admin)
+      responses:
+        "200":
+          description: YAML document
+          content:
+            text/yaml:
+              schema:
+                type: string
+
+  /api/v1/reports/export:
+    post:
+      tags: [Reports]
+      summary: Export the current user's post data
+      description: |
+        Rate-limited to **one export per 24 hours** per user.
+        The limit is tracked in an in-memory dict — not database-backed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                format:
+                  type: string
+                  enum: [json, csv]
+                  default: json
+                  example: json
+      responses:
+        "200":
+          description: Export file download
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Post"
+            text/csv:
+              schema:
+                type: string
+        "429":
+          description: Rate limit — one export per 24 hours
+
+  # ── Admin ─────────────────────────────────────────────────────────────────
+
+  /admin/:
+    get:
+      tags: [Admin]
+      summary: Admin dashboard — stats overview
+      responses:
+        "200":
+          description: Dashboard HTML
+        "403":
+          description: Admin role required
+
+  /admin/users:
+    get:
+      tags: [Admin]
+      summary: List all registered users
+      responses:
+        "200":
+          description: Array of full user records (includes password_hash)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/User"
+
+  /admin/users/{user_id}/activity:
+    get:
+      tags: [Admin]
+      summary: Get activity log for a specific user
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          schema:
+            type: integer
+          example: 2
+      responses:
+        "200":
+          description: User record and matching activity entries
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user:
+                    $ref: "#/components/schemas/User"
+                  activity:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ActivityEntry"
+        "404":
+          description: User not found
+
+  /admin/activity/search:
+    get:
+      tags: [Admin]
+      summary: Search activity log by display name
+      parameters:
+        - name: display_name
+          in: query
+          required: true
+          schema:
+            type: string
+          example: Administrator
+      responses:
+        "200":
+          description: Matching activity entries
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  results:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ActivityEntry"
+
+  /admin/logs:
+    get:
+      tags: [Admin]
+      summary: Tail and optionally grep a log file
+      description: |
+        `file` is validated against an allowlist: `app.log`, `error.log`, `access.log`.
+        `search` is passed directly to `grep` via a shell-interpolated command string.
+      parameters:
+        - name: file
+          in: query
+          schema:
+            type: string
+            enum: [app.log, error.log, access.log]
+            default: app.log
+        - name: search
+          in: query
+          schema:
+            type: string
+          example: "ERROR"
+      responses:
+        "200":
+          description: Log lines
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  file:
+                    type: string
+                  lines:
+                    type: array
+                    items:
+                      type: string
+
+  /admin/themes/upload:
+    post:
+      tags: [Admin]
+      summary: Upload and install a theme ZIP archive
+      description: |
+        Extracts the ZIP into `static/themes/`.
+        Absolute paths in member names are rejected.
+        Path traversal via `../` in member names is **not** checked.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [theme_archive]
+              properties:
+                theme_archive:
+                  type: string
+                  format: binary
+                  description: ZIP file containing theme assets
+      responses:
+        "200":
+          description: Theme installed successfully
+        "400":
+          description: Not a ZIP file or invalid archive structure
+
+  /admin/backup:
+    post:
+      tags: [Admin]
+      summary: Create a timestamped SQLite database backup
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                label:
+                  type: string
+                  default: manual
+                  example: pre-deployment
+      responses:
+        "200":
+          description: Backup file path
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  file:
+                    type: string
+
+  /admin/diag/ping:
+    post:
+      tags: [Admin]
+      summary: Ping a host to check network reachability
+      description: |
+        `host` is validated with `^[a-zA-Z0-9.\-]+$`.
+        `count` is **not** validated — passed directly into the shell command string.
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [host]
+              properties:
+                host:
+                  type: string
+                  example: "8.8.8.8"
+                count:
+                  type: string
+                  default: "4"
+                  example: "4"
+      responses:
+        "200":
+          description: Ping stdout/stderr output
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  output:
+                    type: string
+        "400":
+          description: Invalid host
+        "504":
+          description: Ping timed out
+
+  /admin/config/import:
+    post:
+      tags: [Admin]
+      summary: Import site configuration from YAML (admin)
+      description: |
+        Parses a YAML document with `yaml.load()` — full YAML 1.1 spec.
+        Accept either a file upload or JSON `{ "config": "<yaml>" }`.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                config_file:
+                  type: string
+                  format: binary
+          application/json:
+            schema:
+              type: object
+              properties:
+                config:
+                  type: string
+                  example: "site_name: Draconian\ntheme: dark"
+      responses:
+        "200":
+          description: Config applied
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  applied:
+                    type: boolean
+                  keys:
+                    type: array
+                    items:
+                      type: string
+        "400":
+          description: Invalid YAML
+
+  /admin/templates/preview:
+    post:
+      tags: [Admin]
+      summary: Render an installed theme template for preview
+      description: |
+        Reads the named file from `static/themes/` and renders it with
+        `render_template_string()`. Chains with the theme upload endpoint —
+        an uploaded theme containing a Jinja2 template can be rendered here.
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [template_file]
+              properties:
+                template_file:
+                  type: string
+                  example: "index.html"
+      responses:
+        "200":
+          description: Rendered HTML
+          content:
+            text/html:
+              schema:
+                type: string
+        "404":
+          description: Template file not found in themes directory

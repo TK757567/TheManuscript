@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Register — Draconian CMS{% endblock %}
+
+{% block content %}
+<div class="card" style="max-width:440px;margin:2rem auto;">
+  <h2 style="margin-bottom:1.2rem;">Create Account</h2>
+
+  {% if errors %}
+  <div class="alert-error">
+    <ul style="margin-left:1rem;">
+      {% for e in errors %}<li>{{ e }}</li>{% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+
+  <form action="/register" method="post">
+    <div style="margin-bottom:.8rem;">
+      <label>Username</label>
+      <input name="username" minlength="3" maxlength="30" required>
+    </div>
+    <div style="margin-bottom:.8rem;">
+      <label>Display Name <span style="color:#999;">(optional)</span></label>
+      <input name="display_name" maxlength="80">
+    </div>
+    <div style="margin-bottom:.8rem;">
+      <label>Email</label>
+      <input type="email" name="email" required>
+    </div>
+    <div style="margin-bottom:1.2rem;">
+      <label>Password <span style="color:#999;">(min 8 chars)</span></label>
+      <input type="password" name="password" minlength="8" required>
+    </div>
+    <button type="submit" class="btn btn-primary" style="width:100%;">Create Account</button>
+  </form>
+
+  <p style="margin-top:1rem;text-align:center;font-size:.9rem;">
+    Already have an account? <a href="/login">Sign in</a>
+  </p>
+</div>
+{% endblock %}

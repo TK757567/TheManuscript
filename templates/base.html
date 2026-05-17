@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}Draconian CMS{% endblock %}</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: system-ui, sans-serif; background: #f5f5f5; color: #222; }
+    header { background: #1a1a2e; color: #fff; padding: 0 2rem; display: flex; align-items: center; justify-content: space-between; height: 56px; }
+    header a { color: #e0e0e0; text-decoration: none; margin-left: 1rem; }
+    header a:hover { color: #fff; }
+    .container { max-width: 960px; margin: 2rem auto; padding: 0 1rem; }
+    .card { background: #fff; border-radius: 6px; padding: 1.5rem; margin-bottom: 1.5rem; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+    .btn { display: inline-block; padding: .45rem 1.1rem; border-radius: 4px; border: none; cursor: pointer; font-size: .9rem; }
+    .btn-primary { background: #3a86ff; color: #fff; }
+    .btn-danger  { background: #e63946; color: #fff; }
+    input, textarea, select { width: 100%; padding: .5rem; border: 1px solid #ccc; border-radius: 4px; margin-top: .3rem; }
+    label { font-size: .85rem; color: #555; }
+    .alert-error   { background: #fde8e8; color: #b91c1c; padding: .75rem 1rem; border-radius: 4px; margin-bottom: 1rem; }
+    .alert-success { background: #d1fae5; color: #065f46; padding: .75rem 1rem; border-radius: 4px; margin-bottom: 1rem; }
+    nav.search-bar form { display: flex; gap: .5rem; }
+    nav.search-bar input { width: 260px; }
+    footer { text-align: center; padding: 2rem; font-size: .8rem; color: #999; }
+  </style>
+  {% block head %}{% endblock %}
+</head>
+<body>
+<header>
+  <a href="/" style="font-weight:700;font-size:1.2rem;color:#fff;">⬡ Draconian</a>
+  <nav style="display:flex;align-items:center;">
+    <form action="/search" method="get" style="display:flex;gap:.4rem;">
+      <input name="q" placeholder="Search posts…" style="width:200px;padding:.3rem .6rem;border-radius:20px;border:none;background:#ffffff22;color:#fff;" value="{{ request.args.get('q','') }}">
+      <button type="submit" class="btn btn-primary" style="padding:.3rem .8rem;">Go</button>
+    </form>
+    {% if user %}
+      <a href="/profile">{{ user.display_name or user.username }}</a>
+      {% if user.is_admin %}<a href="/admin/">Admin</a>{% endif %}
+      <a href="/logout">Logout</a>
+    {% else %}
+      <a href="/login">Login</a>
+      <a href="/register">Register</a>
+    {% endif %}
+  </nav>
+</header>
+
+<div class="container">
+  {% block content %}{% endblock %}
+</div>
+
+<footer>
+  &copy; 2024 Draconian CMS &mdash; All rights reserved.
+</footer>
+</body>
+</html>

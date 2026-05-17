@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Profile — Draconian CMS{% endblock %}
+
+{% block content %}
+<div class="card" style="max-width:560px;margin:0 auto;">
+  <h2 style="margin-bottom:1.2rem;">My Profile</h2>
+
+  <form action="/profile" method="post">
+    <div style="margin-bottom:.8rem;">
+      <label>Username <span style="color:#999;">(cannot change)</span></label>
+      <input value="{{ user.username }}" disabled style="background:#f0f0f0;">
+    </div>
+    <div style="margin-bottom:.8rem;">
+      <label>Display Name</label>
+      <input name="display_name" value="{{ user.display_name or '' }}" maxlength="80">
+    </div>
+    <div style="margin-bottom:.8rem;">
+      <label>Email <span style="color:#999;">(cannot change here)</span></label>
+      <input type="email" value="{{ user.email }}" disabled style="background:#f0f0f0;">
+    </div>
+    <div style="margin-bottom:1.2rem;">
+      <label>Bio</label>
+      <textarea name="bio" rows="4">{{ user.bio or '' }}</textarea>
+    </div>
+    <button type="submit" class="btn btn-primary">Save Changes</button>
+  </form>
+
+  <hr style="margin:1.5rem 0;">
+
+  <h3 style="margin-bottom:.8rem;">API Key</h3>
+  <code style="background:#f0f0f0;padding:.4rem .8rem;border-radius:4px;display:block;word-break:break-all;">
+    {{ user.api_key or 'No API key assigned' }}
+  </code>
+  <p style="font-size:.82rem;color:#888;margin-top:.4rem;">
+    Use this key in the <code>X-API-Key</code> header for programmatic access.
+  </p>
+
+  <hr style="margin:1.5rem 0;">
+
+  <h3 style="margin-bottom:.8rem;">Display Preferences</h3>
+  <div id="pref-form">
+    <label style="display:flex;align-items:center;gap:.5rem;margin-bottom:.6rem;">
+      <input type="checkbox" id="pref-notif" {% if prefs.email_notifications %}checked{% endif %}>
+      Email notifications
+    </label>
+    <label style="display:flex;align-items:center;gap:.5rem;margin-bottom:.6rem;">
+      Theme:
+      <select id="pref-theme" style="width:auto;margin-top:0;">
+        <option value="light" {% if prefs.theme=='light' %}selected{% endif %}>Light</option>
+        <option value="dark" {% if prefs.theme=='dark' %}selected{% endif %}>Dark</option>
+      </select>
+    </label>
+    <button class="btn btn-primary" onclick="savePreferences()">Save Preferences</button>
+  </div>
+</div>
+
+<script>
+function savePreferences() {
+  var payload = {
+    theme: document.getElementById('pref-theme').value,
+    email_notifications: document.getElementById('pref-notif').checked
+  };
+  fetch('/profile/preferences', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    credentials: 'include',
+    body: JSON.stringify(payload)
+  }).then(r => r.json()).then(d => {
+    if (d.success) alert('Preferences saved.');
+    else alert('Error: ' + (d.error || 'Unknown'));
+  });
+}
+</script>
+{% endblock %}
