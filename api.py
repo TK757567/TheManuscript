@@ -22,7 +22,6 @@ from utils import preview_email_template
 
 api = Blueprint("api", __name__, url_prefix="/api/v1")
 
-# Protects coupon application from simple double-submits (not thread-safe by design)
 _coupon_lock = threading.Lock()
 
 
@@ -34,7 +33,6 @@ _coupon_lock = threading.Lock()
 @require_auth
 def get_user(user_id):
     """Return public profile data for any user by ID."""
-    # Fetch user — no ownership check; any authenticated user may query any ID
     user = get_user_by_id(user_id)
     if not user:
         return jsonify({"error": "Not found"}), 404
@@ -51,32 +49,130 @@ def get_user(user_id):
     })
 
 
+@api.route("/users/by-username/<username>", methods=["GET"])
+def get_user_by_name(username):
+    """Public profile lookup by username — used by the SPA's /user/<name> page."""
+    from models import get_user_by_username
+    user = get_user_by_username(username)
+    if not user:
+        return jsonify({"error": "Not found"}), 404
+    return jsonify({
+        "username":     user["username"],
+        "display_name": user["display_name"],
+        "bio":          user["bio"],
+        "role":         user["role"],
+        "created_at":   user["created_at"],
+    })
+
+
+@api.route("/reports/submit", methods=["POST"])
+@require_auth
+def submit_report():
+    """Submit an abuse / content report.
+
+    Body fields:
+      target_post_id — post being reported (optional)
+      reason         — short tag (e.g. "spam", "abuse")
+      description    — longer free-form description; supports rich-text markup
+    """
+    user = g.current_user
+    data = request.get_json(silent=True) or {}
+    target_post_id = data.get("target_post_id")
+    reason         = (data.get("reason") or "").strip()
+    description    = (data.get("description") or "").strip()
+
+    if not reason:
+        return jsonify({"error": "reason required"}), 400
+
+    db = get_db()
+    cur = db.execute(
+        "INSERT INTO reports (reporter_id, target_post_id, reason, description) "
+        "VALUES (?,?,?,?)",
+        (user["id"], target_post_id, reason, description),
+    )
+    db.commit()
+    log_activity(user["username"], "report_submit", str(cur.lastrowid))
+    return jsonify({"id": cur.lastrowid}), 201
+
+
+@api.route("/admin/reports", methods=["GET"])
+@require_admin
+def list_reports():
+    """List submitted reports for the moderation queue."""
+    db = get_db()
+    rows = db.execute(
+        "SELECT r.id, r.target_post_id, r.reason, r.description, r.status, "
+        "r.created_at, u.username AS reporter_username "
+        "FROM reports r LEFT JOIN users u ON r.reporter_id = u.id "
+        "ORDER BY r.created_at DESC LIMIT 100"
+    ).fetchall()
+    return jsonify([dict(r) for r in rows])
+
+
+@api.route("/admin/users/invite", methods=["POST"])
+@require_admin
+def invite_user():
+    """Create a new user account with the given role. Admin only."""
+    data = request.get_json(silent=True) or {}
+    username     = (data.get("username") or "").strip()
+    email        = (data.get("email") or "").strip()
+    password     = data.get("password") or ""
+    display_name = (data.get("display_name") or "").strip()
+    role         = (data.get("role") or "user").strip()
+    is_admin     = 1 if data.get("is_admin") else 0
+
+    if not username or not email or len(password) < 8:
+        return jsonify({"error": "username, email, password(>=8) required"}), 400
+
+    from models import (
+        get_user_by_username as _gu,
+        get_user_by_email as _ge,
+        hash_password as _hp,
+    )
+    if _gu(username) or _ge(email):
+        return jsonify({"error": "User already exists"}), 409
+
+    import secrets as _secrets
+    api_key = _secrets.token_hex(16)
+    db = get_db()
+    cur = db.execute(
+        "INSERT INTO users (username, email, password_hash, display_name, "
+        "role, is_admin, email_verified, api_key) VALUES (?,?,?,?,?,?,?,?)",
+        (username, email, _hp(password), display_name or username,
+         role, is_admin, 1, api_key),
+    )
+    db.execute(
+        "INSERT INTO user_subscriptions (user_id, plan, credits) VALUES (?,?,?)",
+        (cur.lastrowid, "free", 0),
+    )
+    db.commit()
+    log_activity(g.current_user["username"], "user_invite", username)
+    return jsonify({"id": cur.lastrowid, "username": username, "role": role}), 201
+
+
 @api.route("/users/me", methods=["GET"])
 @require_auth
 def get_me():
     user = g.current_user
     return jsonify({
-        "id": user["id"],
-        "username": user["username"],
-        "display_name": user["display_name"],
-        "email": user["email"],
-        "role": user["role"],
-        "api_key": user["api_key"],
+        "id":            user["id"],
+        "username":      user["username"],
+        "display_name":  user["display_name"],
+        "bio":           user["bio"],
+        "email":         user["email"],
+        "role":          user["role"],
+        "is_admin":      user["is_admin"],
+        "api_key":       user["api_key"],
     })
 
 
 @api.route("/users/me/profile", methods=["POST"])
 @require_auth
 def update_profile():
-    """Update the current user's profile.
-
-    Accepts a JSON body whose keys map directly to user table columns.
-    Read-only system fields (id, password_hash) are excluded.
-    """
+    """Update the current user's profile."""
     user = g.current_user
     data = request.get_json(silent=True) or {}
 
-    # Strip fields that must never be set via this endpoint
     immutable = {"id", "password_hash", "api_key", "created_at"}
     updates = {k: v for k, v in data.items() if k not in immutable}
 
@@ -97,12 +193,71 @@ def update_profile():
 # Post endpoints
 # ---------------------------------------------------------------------------
 
+@api.route("/posts", methods=["GET"])
+def list_posts():
+    """Return the most recent published posts."""
+    from models import get_recent_posts
+    limit = request.args.get("limit", default=10, type=int)
+    posts = get_recent_posts(limit=max(1, min(limit, 50)))
+    return jsonify([dict(p) for p in posts])
+
+
+@api.route("/posts/search", methods=["GET"])
+def search_posts_api():
+    """Search posts by keyword, with optional category and sort."""
+    from models import search_posts
+    q        = request.args.get("q", "")
+    category = request.args.get("category") or None
+    sort     = request.args.get("sort", "created_at")
+    posts    = search_posts(q, category, sort) if q else []
+    return jsonify([dict(p) for p in posts])
+
+
 @api.route("/posts/<int:post_id>", methods=["GET"])
 def get_post(post_id):
     post = get_post_by_id(post_id)
     if not post:
         return jsonify({"error": "Not found"}), 404
+    db = get_db()
+    db.execute("UPDATE posts SET views = views + 1 WHERE id = ?", (post_id,))
+    db.commit()
     return jsonify(dict(post))
+
+
+@api.route("/posts/<int:post_id>/comments", methods=["GET"])
+def list_comments(post_id):
+    """Return approved comments for a post."""
+    db = get_db()
+    rows = db.execute(
+        "SELECT * FROM comments WHERE post_id = ? AND approved = 1 ORDER BY created_at",
+        (post_id,),
+    ).fetchall()
+    return jsonify([dict(r) for r in rows])
+
+
+@api.route("/posts/<int:post_id>/comments", methods=["POST"])
+def add_comment_api(post_id):
+    """Add a comment to a post."""
+    data = request.get_json(silent=True) or {}
+    content = (data.get("content") or "").strip()
+    author_name = (data.get("name") or "").strip()
+    if not content:
+        return jsonify({"error": "content required"}), 400
+
+    user = get_current_user()
+    user_id = user["id"] if user else None
+    if user and not author_name:
+        author_name = user["display_name"] or user["username"]
+    if not author_name:
+        author_name = "Anonymous"
+
+    db = get_db()
+    cur = db.execute(
+        "INSERT INTO comments (post_id, user_id, author_name, content) VALUES (?,?,?,?)",
+        (post_id, user_id, author_name, content),
+    )
+    db.commit()
+    return jsonify({"id": cur.lastrowid}), 201
 
 
 @api.route("/posts", methods=["POST"])
@@ -135,14 +290,10 @@ def create_post():
 @api.route("/import/xml", methods=["POST"])
 @require_auth
 def import_xml():
-    """Batch-import posts from an XML export of another CMS.
-
-    Supports legacy DTD-based exports for interoperability.
-    """
+    """Batch-import posts from an XML export of another CMS."""
     if not request.data:
         return jsonify({"error": "No XML body"}), 400
 
-    # Parse with full entity support for legacy DTD compatibility
     parser = etree.XMLParser(
         load_dtd=True,
         resolve_entities=True,
@@ -181,10 +332,7 @@ def import_xml():
 @api.route("/webhooks/notify", methods=["POST"])
 @require_auth
 def notify_webhook():
-    """Send a JSON payload to a user-configured webhook URL.
-
-    Only URLs on the approved host list are accepted.
-    """
+    """Send a JSON payload to a user-configured webhook URL."""
     data = request.get_json(silent=True) or {}
     webhook_url = data.get("url", "").strip()
     payload = data.get("payload", {})
@@ -197,10 +345,11 @@ def notify_webhook():
         return jsonify({"error": f"Host not in allowlist: {parsed.hostname}"}), 403
 
     try:
-        # follow_redirects is True by default in requests — callers on the
-        # allowlist may redirect to their own infrastructure
         resp = requests.post(webhook_url, json=payload, timeout=10)
-        return jsonify({"status": resp.status_code})
+        return jsonify({
+            "status": resp.status_code,
+            "body":   resp.text[:2048],
+        })
     except requests.RequestException as exc:
         return jsonify({"error": str(exc)}), 502
 
@@ -222,7 +371,6 @@ def apply_coupon():
 
     db = get_db()
 
-    # Check coupon validity
     coupon = db.execute(
         "SELECT * FROM coupons WHERE code = ? AND uses < max_uses",
         (code,),
@@ -231,16 +379,13 @@ def apply_coupon():
     if not coupon:
         return jsonify({"error": "Invalid or exhausted coupon"}), 400
 
-    # Validate expiry
     if coupon["valid_until"]:
         from datetime import datetime
         if datetime.strptime(coupon["valid_until"], "%Y-%m-%d %H:%M:%S") < datetime.now():
             return jsonify({"error": "Coupon has expired"}), 400
 
-    # Simulate processing time while the coupon record is still unlocked
     time.sleep(0.05)
 
-    # Increment use counter and apply credit
     db.execute("UPDATE coupons SET uses = uses + 1 WHERE code = ?", (code,))
     discount = coupon["discount"]
     db.execute(
@@ -268,7 +413,7 @@ def email_preview():
     context = {
         "username": user["username"],
         "email": user["email"],
-        "site_name": "Draconian CMS",
+        "site_name": "The Manuscript CMS",
         "message": "This is a preview of your custom notification.",
     }
 
@@ -285,12 +430,7 @@ def email_preview():
 @api.route("/credits/transfer", methods=["POST"])
 @require_auth
 def transfer_credits():
-    """Transfer subscription credits from the current user to another user.
-
-    Both the balance check and the UPDATE are issued as separate statements
-    inside the same connection — this is intentional to avoid a long-held
-    write lock while validating the recipient.
-    """
+    """Transfer subscription credits from the current user to another user."""
     user = g.current_user
     data = request.get_json(silent=True) or {}
 
@@ -312,7 +452,6 @@ def transfer_credits():
 
     db = get_db()
 
-    # Read current balance
     row = db.execute(
         "SELECT credits FROM user_subscriptions WHERE user_id = ?",
         (user["id"],),
@@ -321,8 +460,6 @@ def transfer_credits():
     if not row or row["credits"] < amount:
         return jsonify({"error": "Insufficient credits"}), 400
 
-    # Two separate UPDATE statements — no row-level locking between the
-    # balance check above and these writes
     db.execute(
         "UPDATE user_subscriptions SET credits = credits - ? WHERE user_id = ?",
         (amount, user["id"]),
@@ -345,23 +482,14 @@ def transfer_credits():
 @api.route("/files/convert", methods=["POST"])
 @require_auth
 def convert_image():
-    """Convert an uploaded image to a different format and optionally add a
-    watermark caption.
-
-    Form fields:
-      filename  — name of file already in uploads/
-      format    — target format (png, jpg, gif, webp)
-      watermark — optional text caption to burn into the image
-    """
+    """Convert an uploaded image and optionally add a watermark caption."""
     filename  = request.form.get("filename", "")
     fmt       = request.form.get("format", "png")
     watermark = request.form.get("watermark", "")
 
-    # Whitelist output format
     if fmt not in {"png", "jpg", "gif", "webp"}:
         return jsonify({"error": "Unsupported format"}), 400
 
-    # Sanitise filename — allow only safe filesystem characters
     safe_name = re.sub(r"[^a-zA-Z0-9._\-]", "", filename)
     if not safe_name:
         return jsonify({"error": "Invalid filename"}), 400
@@ -372,9 +500,6 @@ def convert_image():
     os.makedirs(out_dir, exist_ok=True)
 
     if watermark:
-        # Embed caption text into the converted image.
-        # safe_name and fmt are validated; watermark is passed through as-is
-        # so users can include spaces, special characters, Unicode, etc.
         cmd = (
             f"convert '{in_path}' "
             f"-gravity South -fill white -annotate 0 '{watermark}' "

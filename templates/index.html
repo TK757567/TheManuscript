@@ -1,7 +1,19 @@
 {% extends "base.html" %}
-{% block title %}Home — Draconian CMS{% endblock %}
+{% block title %}Home — The Manuscript CMS{% endblock %}
 
 {% block content %}
+<div class="card" style="background:#1a1a2e;color:#e0e0e0;">
+  <h2 style="margin-bottom:.4rem;">Welcome to Bright Falls</h2>
+  <p style="color:#aab;font-style:italic;">
+    "Stephen King once wrote that nightmares exist outside of logic, and there's
+    little fun to be had in explanations. They're antithetical to the poetry of
+    fear." &mdash; Alan Wake
+  </p>
+  <p style="color:#778;font-size:.8rem;margin-top:.6rem;">
+    Powered by the Manuscript CMS &middot; Cauldron Lake servers &middot; KBF-AM 640
+  </p>
+</div>
+
 {% for post in posts %}
 <div class="card">
   <h3><a href="/post/{{ post.id }}" style="color:#1a1a2e;text-decoration:none;">{{ post.title }}</a></h3>

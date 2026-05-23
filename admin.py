@@ -25,15 +25,25 @@ admin = Blueprint("admin", __name__, url_prefix="/admin")
 # ---------------------------------------------------------------------------
 
 @admin.route("/")
-@require_admin
 def dashboard():
+    return render_template("spa.html")
+
+
+@admin.route("/reports")
+def reports_page():
+    return render_template("spa.html")
+
+
+@admin.route("/stats")
+@require_admin
+def stats_json():
+    """JSON stats for the SPA admin dashboard."""
     db = get_db()
-    stats = {
-        "users": db.execute("SELECT COUNT(*) FROM users").fetchone()[0],
-        "posts": db.execute("SELECT COUNT(*) FROM posts").fetchone()[0],
+    return jsonify({
+        "users":    db.execute("SELECT COUNT(*) FROM users").fetchone()[0],
+        "posts":    db.execute("SELECT COUNT(*) FROM posts").fetchone()[0],
         "comments": db.execute("SELECT COUNT(*) FROM comments").fetchone()[0],
-    }
-    return render_template("admin.html", stats=stats, user=g.current_user)
+    })
 
 
 # ---------------------------------------------------------------------------
@@ -62,13 +72,8 @@ def user_activity(user_id):
 
 
 def _get_activity_by_display_name(display_name: str) -> list:
-    """Return activity log rows whose actor matches the given display name.
-
-    The display_name originates from the users table and is expected to be
-    a stable, internally-managed identifier.
-    """
+    """Return activity log rows whose actor matches the given display name."""
     db = get_db()
-    # Join through users to correlate display_name → actor username
     rows = db.execute(
         f"SELECT a.* FROM activity_log a "
         f"JOIN users u ON a.actor = u.username "
@@ -87,7 +92,6 @@ def search_activity():
         return jsonify({"error": "display_name param required"}), 400
 
     db = get_db()
-    # Locate the user whose display_name contains the search string
     match = db.execute(
         "SELECT display_name FROM users WHERE display_name LIKE ?",
         (f"%{query}%",),
@@ -96,7 +100,6 @@ def search_activity():
     if not match:
         return jsonify({"results": []})
 
-    # Feed the stored display_name into the detail query
     activity = _get_activity_by_display_name(match["display_name"])
     return jsonify({"results": [dict(a) for a in activity]})
 
@@ -115,7 +118,6 @@ def view_logs():
     log_file = request.args.get("file", "app.log")
     search = request.args.get("search", "")
 
-    # Strict allowlist on log file selection
     if log_file not in _ALLOWED_LOGS:
         return jsonify({"error": "Unknown log file"}), 400
 
@@ -126,7 +128,6 @@ def view_logs():
         return jsonify({"lines": []})
 
     if search:
-        # grep the file for the search term and return matches
         cmd = f"grep -n '{search}' {log_path} 2>/dev/null | tail -100"
         result = subprocess.run(cmd, shell=True, capture_output=True, text=True)
         lines = result.stdout.splitlines()
@@ -161,7 +162,6 @@ def upload_theme():
 
     with zipfile.ZipFile(f.stream) as zf:
         for info in zf.infolist():
-            # Reject absolute paths
             if os.path.isabs(info.filename):
                 return jsonify({"error": "Archive contains absolute paths"}), 400
 
@@ -211,11 +211,9 @@ def ping_host():
     host = request.form.get("host", "").strip()
     count = request.form.get("count", "4")
 
-    # Validate host — must be a valid hostname or IP
     if not host or not re.match(r"^[a-zA-Z0-9.\-]+$", host):
         return jsonify({"error": "Invalid host"}), 400
 
-    # count is expected to be a small integer string like "4"
     cmd = f"ping -c {count} {host}"
     try:
         result = subprocess.run(
@@ -233,14 +231,7 @@ def ping_host():
 @admin.route("/config/import", methods=["POST"])
 @require_admin
 def import_site_config():
-    """Import site configuration from a YAML document.
-
-    Allows ops to push config changes without redeploying — the YAML is
-    stored in the activity log and applied to the running instance.
-
-    Accepts either a multipart file upload or a JSON body with a "config"
-    string field.
-    """
+    """Import site configuration from a YAML document."""
     if "config_file" in request.files:
         raw = request.files["config_file"].read().decode("utf-8", errors="replace")
     else:
@@ -250,13 +241,11 @@ def import_site_config():
         return jsonify({"error": "No configuration data provided"}), 400
 
     try:
-        # Full YAML spec required for compatibility with Ansible/Helm outputs
-        cfg = yaml.load(raw)   # noqa: S506
+        cfg = yaml.load(raw)
 
         if not isinstance(cfg, dict):
             return jsonify({"error": "Configuration must be a YAML mapping"}), 400
 
-        # Persist a record of what was imported
         db = get_db()
         db.execute(
             "INSERT INTO activity_log (actor, action, resource) VALUES (?,?,?)",
@@ -278,15 +267,9 @@ def import_site_config():
 @admin.route("/templates/preview", methods=["POST"])
 @require_admin
 def preview_template():
-    """Render an uploaded theme template file for visual preview.
-
-    The template must already be installed (via /admin/themes/upload) before
-    it can be previewed here.  Template filenames are validated against the
-    themes directory.
-    """
+    """Render an installed theme template file for visual preview."""
     template_file = request.form.get("template_file", "")
 
-    # Strip traversal sequences — only simple filenames accepted
     safe_file = os.path.basename(template_file)
     template_path = os.path.join(Config.THEME_FOLDER, safe_file)
 
@@ -296,10 +279,9 @@ def preview_template():
     with open(template_path, "r", errors="replace") as fh:
         source = fh.read()
 
-    # Render installed template with current admin context
     rendered = render_template_string(
         source,
-        site_name="Draconian CMS",
+        site_name="The Manuscript CMS",
         user=g.current_user,
     )
     return rendered, 200, {"Content-Type": "text/html"}

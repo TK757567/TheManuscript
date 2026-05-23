@@ -1,0 +1,16 @@
+__pycache__/
+*.pyc
+*.pyo
+.git/
+.gitignore
+*.db
+*.db-shm
+*.db-wal
+logs/
+uploads/
+backups/
+tmp/
+.venv/
+venv/
+.idea/
+.vscode/

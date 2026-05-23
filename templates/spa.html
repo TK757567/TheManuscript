@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>The Manuscript CMS</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+<header>
+  <a href="/" data-link class="brand" title="It's not a lake, it's an ocean.">⬡ The Manuscript</a>
+  <nav id="nav">
+    <form id="nav-search" action="/search" method="get" data-spa-form>
+      <input name="q" placeholder="Search posts…">
+      <button type="submit" class="btn btn-primary">Go</button>
+    </form>
+    <span id="nav-links"></span>
+  </nav>
+</header>
+
+<div class="container">
+  <main id="view"></main>
+</div>
+
+<footer>
+  &copy; 2024 the Manuscript CMS &mdash; Bright Falls, WA &mdash; All rights reserved.
+  <br><em>"It's not a lake, it's an ocean."</em>
+</footer>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

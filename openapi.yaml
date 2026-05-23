@@ -1,8 +1,13 @@
 openapi: 3.0.3
 info:
-  title: Draconian CMS API
+  title: The Manuscript CMS API
   description: |
-    REST API for the **Draconian CMS** training application.
+    REST API for the **Manuscript CMS** training application.
+
+    > *"It's not a lake, it's an ocean."* — Cynthia Weaver, Bright Falls
+    >
+    > Hosted on the Cauldron Lake cluster. If the lights flicker, check the
+    > generator at the Anderson Brothers' farm before paging on-call.
 
     ## Authentication
 
@@ -17,16 +22,16 @@ info:
     ## Default credentials
     ```
     username: admin
-    password: Admin@Draconian2024
+    password: Admin@Manuscript2024
     ```
 
   version: "1.0.0"
   contact:
-    name: Draconian CMS
+    name: The Manuscript CMS
 
 servers:
-  - url: http://192.168.100.100:5000
-    description: Draconian CMS (internal network)
+  - url: /
+    description: Same origin as the docs page
 
 tags:
   - name: Auth
@@ -243,7 +248,7 @@ paths:
                   example: admin
                 password:
                   type: string
-                  example: Admin@Draconian2024
+                  example: Admin@Manuscript2024
       responses:
         "200":
           description: Token issued successfully
@@ -276,7 +281,7 @@ paths:
                   example: admin
                 password:
                   type: string
-                  example: Admin@Draconian2024
+                  example: Admin@Manuscript2024
       responses:
         "302":
           description: Redirect to / on success, back to /login on failure
@@ -640,7 +645,7 @@ paths:
                 watermark:
                   type: string
                   description: Optional caption text burned into the output image
-                  example: "© 2024 Draconian"
+                  example: "© 2024 Manuscript"
       responses:
         "200":
           description: Conversion successful
@@ -905,7 +910,7 @@ paths:
                     filename: photo.jpg
                     width: 150
                     height: 150
-                    watermark: "© Draconian"
+                    watermark: "© Manuscript"
                 raw_payload:
                   type: string
                   description: Base64-encoded pickle blob (stored and executed as-is)
@@ -1390,7 +1395,7 @@ paths:
               properties:
                 config:
                   type: string
-                  example: "site_name: Draconian\ntheme: dark"
+                  example: "site_name: Manuscript\ntheme: dark"
       responses:
         "200":
           description: Config applied

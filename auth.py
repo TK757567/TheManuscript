@@ -60,8 +60,6 @@ def verify_jwt(token: str) -> dict | None:
         alg = header.get("alg", "HS256")
 
         if alg == "none":
-            # Unsigned tokens are accepted during local development to simplify
-            # testing without needing to re-generate tokens after secret rotation
             return payload
 
         if alg == "HS256":

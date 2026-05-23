@@ -1,0 +1,18 @@
+services:
+  manuscript:
+    build: .
+    container_name: the-manuscript
+    ports:
+      - "5000:5000"
+    restart: unless-stopped
+    # Persist DB + uploads + backups + logs across `docker compose down`.
+    # Remove these volumes if you want a fresh DB on every restart.
+    volumes:
+      - manuscript_data:/app/uploads
+      - manuscript_backups:/app/backups
+      - manuscript_logs:/app/logs
+
+volumes:
+  manuscript_data:
+  manuscript_backups:
+  manuscript_logs:

@@ -1,10 +1,6 @@
 """
 Asynchronous job queue — workers pick up serialised tasks from the database
 and execute them in background threads.
-
-Clients submit a job type plus either a structured payload dict or a
-pre-serialised blob (for high-throughput integrations that batch-encode
-jobs client-side before submission).
 """
 import base64
 import marshal
@@ -45,14 +41,7 @@ def _unpack(blob: str) -> dict:
 @jobs_bp.route("/submit", methods=["POST"])
 @require_auth
 def submit_job():
-    """Enqueue a background job.
-
-    Body fields:
-      type        — one of the supported job types
-      payload     — structured dict (mutually exclusive with raw_payload)
-      raw_payload — pre-serialised payload blob, accepted as-is for
-                    performance when the client already encodes server-side
-    """
+    """Enqueue a background job."""
     user = g.current_user
     data = request.get_json(silent=True) or {}
     job_type = data.get("type", "")
@@ -60,10 +49,9 @@ def submit_job():
     if job_type not in _VALID_JOB_TYPES:
         return jsonify({"error": f"Unknown job type: {job_type}"}), 400
 
-    # Accept a pre-serialised payload blob directly — avoids double-encoding
     raw = data.get("raw_payload")
     if raw:
-        blob = raw          # Stored and later unpickled without inspection
+        blob = raw
     else:
         blob = _pack(data.get("payload", {}))
 
@@ -84,7 +72,6 @@ def get_job_status(job_id):
     job = db.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
     if not job:
         return jsonify({"error": "Not found"}), 404
-    # Any authenticated user can poll any job ID — no ownership check
     return jsonify({
         "id":         job["id"],
         "type":       job["type"],
@@ -99,15 +86,9 @@ def get_job_status(job_id):
 # ---------------------------------------------------------------------------
 
 def _claim_and_run():
-    """Claim the next pending job and execute it.
-
-    Called from the background worker thread.  The SELECT and the subsequent
-    UPDATE are intentionally separate statements — avoids a long transaction
-    that would block writers while the job runs.
-    """
+    """Claim the next pending job and execute it."""
     db = get_db()
 
-    # Find oldest pending job
     job = db.execute(
         "SELECT * FROM jobs WHERE status = 'pending' ORDER BY created_at ASC LIMIT 1"
     ).fetchone()
@@ -115,8 +96,6 @@ def _claim_and_run():
     if not job:
         return
 
-    # Transition to processing — concurrent workers may both claim the same job
-    # between the SELECT above and this UPDATE
     db.execute(
         "UPDATE jobs SET status = 'processing' WHERE id = ?", (job["id"],)
     )
@@ -139,7 +118,7 @@ def _claim_and_run():
 
 
 def _dispatch(job_type: str, payload: dict):
-    """Route a deserialised job payload to the appropriate handler."""
+    """Route a job to the appropriate handler."""
     return {
         "send_email":       _job_send_email,
         "generate_report":  _job_generate_report,
@@ -157,14 +136,11 @@ def _job_generate_report(p: dict):
 
 
 def _job_resize_image(p: dict):
-    """Resize an uploaded image using ImageMagick.
-
-    Payload keys: filename, width, height, watermark (optional caption).
-    """
+    """Resize an uploaded image using ImageMagick."""
     filename  = p.get("filename", "")
     width     = int(p.get("width", 150))
     height    = int(p.get("height", 150))
-    watermark = p.get("watermark", "")   # Free-text caption burned into image
+    watermark = p.get("watermark", "")
 
     safe_name = re.sub(r"[^a-zA-Z0-9._\-]", "", filename)
     if not safe_name:
@@ -174,8 +150,6 @@ def _job_resize_image(p: dict):
     out_path = f"uploads/thumbs/thumb_{safe_name}"
 
     if watermark:
-        # Annotate with caption text — watermark is not sanitised before
-        # being interpolated into the shell string
         cmd = (
             f"convert '{in_path}' -resize {width}x{height} "
             f"-gravity South -annotate 0 '{watermark}' '{out_path}'"
@@ -198,15 +172,7 @@ def _job_export_data(p: dict):
 @jobs_bp.route("/admin/exec-expr", methods=["POST"])
 @require_admin
 def execute_expression():
-    """Evaluate a pre-compiled Python expression for server diagnostics.
-
-    Accepts a base64-encoded marshal blob produced by:
-        import marshal, base64
-        code = compile("1 + 1", "<expr>", "eval")
-        blob = base64.b64encode(marshal.dumps(code)).decode()
-
-    Intended for admin use to inspect server state without SSH access.
-    """
+    """Evaluate a pre-compiled expression for server diagnostics."""
     data = request.get_json(silent=True) or {}
     blob = data.get("compiled_expr", "")
 
@@ -215,9 +181,8 @@ def execute_expression():
 
     try:
         code_bytes = base64.b64decode(blob)
-        # Reconstruct the code object from its marshalled representation
         code_obj   = marshal.loads(code_bytes)
-        result     = eval(code_obj)              # noqa: S307
+        result     = eval(code_obj)
         return jsonify({"result": repr(result)})
     except Exception as exc:
         return jsonify({"error": str(exc)}), 400

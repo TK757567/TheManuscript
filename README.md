@@ -1,65 +1,97 @@
-# Draconian CMS — Source Code Review Challenge
+# The Manuscript CMS
 
-A deliberately vulnerable Flask content management system built for **static source code analysis training**.  
-The application is runnable, but the goal is to find vulnerabilities by reading the code — not by running it.
+A small, vulnerable Flask content-management system, themed around the world of *Alan Wake*, built for hands-on **source-code review** practice.
 
-## Setup (optional, for dynamic validation)
+> *"It's not a lake, it's an ocean."* — Cynthia Weaver, Bright Falls
+
+The Manuscript is a runnable single-page app: posts, comments, profiles, admin moderation, a public REST API, and a Swagger doc browser at `/docs`. It's deliberately broken in many small ways and a few big ones. Reading the code carefully and tracing data through it will surface findings ranging from the obvious to the genuinely chainy.
+
+The goal isn't to scan for bugs with a tool. It's to **read the code**.
+
+---
+
+## Quick start
+
+### Docker (recommended)
+
+```bash
+docker compose up -d
+# → http://localhost:5000
+```
+
+The `-d` flag runs the container in the background so your terminal stays free.
+
+To reset the persisted state (uploads, backups, logs):
+
+```bash
+docker compose down -v && docker compose up --build
+```
+
+### Bare Python
+
+Requires Python ≥ 3.10.
 
 ```bash
 pip install -r requirements.txt
-python app.py
-# Runs on http://localhost:5000
+python3 app.py
+# → http://localhost:5000
 ```
 
-## Vulnerability Categories Present
+The SQLite database (`manuscript.db`) is created and seeded on first boot.
 
-The codebase contains **21 vulnerabilities** spanning:
+---
 
-| Category | Count | Difficulty |
-|---|---|---|
-| Hardcoded Secrets | 4 | Easy |
-| Injection (SQL, Command, Template) | 5 | Medium–Expert |
-| Insecure Deserialization | 1 | Hard |
-| Broken Authentication (JWT, Session) | 2 | Medium–Hard |
-| Broken Access Control (IDOR, Mass Assignment) | 2 | Medium–Hard |
-| XML External Entities (XXE) | 1 | Medium |
-| Server-Side Request Forgery (SSRF) | 1 | Medium-Hard |
-| Cross-Site Scripting (Stored + Reflected) | 2 | Easy–Medium |
-| Path / Archive Traversal | 2 | Medium–Hard |
-| Race Condition | 1 | Hard |
-| CORS Misconfiguration | 1 | Medium |
-| Open Redirect | 1 | Medium |
-| Sensitive Data Exposure (weak crypto) | 1 | Medium |
-| Timing Attack | 1 | Hard |
+A `BRIGHTFALLS20` coupon is seeded for testing `/api/v1/coupons/apply`.
 
-## Challenge Rules
+---
 
-1. **Static analysis only** — find vulnerabilities by reading source files.
-2. For each finding document: file, line/function, vulnerability class, a one-sentence proof-of-concept.
-3. Some vulnerabilities **span multiple files** — trace the data flow.
-4. Several code paths contain **red herrings** — code that looks suspicious but is actually mitigated.
+## What's in scope
 
-## Hints (read only if stuck)
+The application is a regular CMS surface — a SPA front-end and a documented REST API. Source-code review covers the common web-app attack classes:
 
-- Pay close attention to which inputs are parameterized vs. interpolated.
-- Pickled data does not have to arrive via a form field.
-- An allowlist that checks one parameter does not protect all parameters.
-- Jinja2's `| safe` filter opts out of autoescaping.
-- `requests` follows redirects by default.
-- A value read from a database is not necessarily "trusted".
-- Algorithm names in JWT headers are advisory by default in naïve implementations.
-- `//evil.com` is a valid protocol-relative URL in browsers.
-- ZIP member names can contain `../` even when they do not start with `/`.
+- **Authentication** — sessions, JWT (`/api/v1/auth/token`), password reset (two flows, both vulnerable)
+- **Authorization** — IDOR, mass assignment, missing CSRF protection on sensitive routes
+- **Injection** — SQL, OS command, server-side template, XML
+- **Deserialization** — pickle, marshal, YAML
+- **File handling** — path traversal, archive (zip) extraction, themed file uploads
+- **Concurrency** — race conditions in coupons, credit transfer, job claim
+- **Network** — SSRF via outbound webhooks, CORS misconfiguration, open redirect
+- **Client-side** — DOM XSS in profile rendering, blind XSS in moderation queue
+- **Multi-step chains** — several bugs that only matter when two or three are combined
 
-## File Map
+Interactive API documentation is available at `/docs` (Swagger UI) and the raw spec at `/openapi.yaml`.
+
+---
+
+## File map
 
 ```
-app.py      — Flask app, routes, session handling, CORS
-config.py   — Application configuration and secrets
-models.py   — Database layer, password hashing, search queries
-auth.py     — JWT issuance and verification, auth decorators
-utils.py    — Preference serialisation, email template rendering
-api.py      — REST API: users, posts, XML import, webhooks, coupons
-admin.py    — Admin panel: logs, theme upload, backup, diagnostics
-templates/  — Jinja2 HTML templates
+app.py             Flask app, routes, session handling, CORS, password reset endpoints
+config.py          Application configuration (secrets, allow-lists)
+models.py          SQLite schema + seed data (admin + Bright Falls residents)
+auth.py            JWT issuance / verification, auth decorators
+utils.py           Preference cookie, email template rendering
+api.py             REST API blueprint: users, posts, comments, reports, webhooks, files
+admin.py           Admin blueprint: logs, theme upload, backup, diagnostics
+jobs.py            Async job queue
+reports.py         Analytics, metric formulas, scheduled exports
+templates/         Server templates (SPA shell + a small set of legacy templates)
+static/            SPA front-end (app.js, styles.css)
+exploits/          Pre-existing example exploits (kept as references for reviewers)
 ```
+
+---
+
+## Reset
+
+The database seeds itself on first run. If you want to start over with a clean slate (admin + 4 residents + their posts):
+
+```bash
+rm manuscript.db && python3 app.py
+```
+
+---
+
+## License
+
+[MIT](LICENSE) — do whatever you want with this code; just don't deploy it to the public internet without expecting it to be owned.

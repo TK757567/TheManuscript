@@ -1,9 +1,12 @@
 {% extends "base.html" %}
-{% block title %}Login — Draconian CMS{% endblock %}
+{% block title %}Login — The Manuscript CMS{% endblock %}
 
 {% block content %}
 <div class="card" style="max-width:420px;margin:2rem auto;">
-  <h2 style="margin-bottom:1.2rem;">Sign In</h2>
+  <h2 style="margin-bottom:.2rem;">Sign In</h2>
+  <p style="color:#888;font-size:.85rem;font-style:italic;margin-bottom:1.2rem;">
+    "Wake up, writer." &mdash; The Lady of the Light
+  </p>
 
   {% if error %}
   <div class="alert-error">{{ error }}</div>

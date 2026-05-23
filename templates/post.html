@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{{ post.title }} — Draconian CMS{% endblock %}
+{% block title %}{{ post.title }} — The Manuscript CMS{% endblock %}
 
 {% block content %}
 <div class="card">
@@ -26,7 +26,7 @@
     <div class="comment-body">{{ comment.content | safe }}</div>
   </div>
   {% else %}
-  <p style="color:#999;">No comments yet — be the first!</p>
+  <p style="color:#999;">No comments yet &mdash; the well-lit room is quiet tonight.</p>
   {% endfor %}
 </div>
 

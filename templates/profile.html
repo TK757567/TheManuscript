@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Profile — Draconian CMS{% endblock %}
+{% block title %}Profile — The Manuscript CMS{% endblock %}
 
 {% block content %}
 <div class="card" style="max-width:560px;margin:0 auto;">
@@ -19,8 +19,8 @@
       <input type="email" value="{{ user.email }}" disabled style="background:#f0f0f0;">
     </div>
     <div style="margin-bottom:1.2rem;">
-      <label>Bio</label>
-      <textarea name="bio" rows="4">{{ user.bio or '' }}</textarea>
+      <label>Bio <span style="color:#999;">(a page from your manuscript)</span></label>
+      <textarea name="bio" rows="4" placeholder="A writer uses his imagination to create something new…">{{ user.bio or '' }}</textarea>
     </div>
     <button type="submit" class="btn btn-primary">Save Changes</button>
   </form>
@@ -33,6 +33,7 @@
   </code>
   <p style="font-size:.82rem;color:#888;margin-top:.4rem;">
     Use this key in the <code>X-API-Key</code> header for programmatic access.
+    Guard it like a manuscript page &mdash; you don't want it ending up in the Dark Place.
   </p>
 
   <hr style="margin:1.5rem 0;">

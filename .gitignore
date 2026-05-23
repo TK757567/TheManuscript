@@ -37,3 +37,8 @@ backups/*
 .idea/
 *.swp
 *.swo
+
+# Private notes — never publish
+ONLYME.md
+ONLYME.*
+.onlyme/

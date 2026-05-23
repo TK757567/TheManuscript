@@ -1,11 +1,14 @@
 {% extends "base.html" %}
-{% block title %}Search — Draconian CMS{% endblock %}
+{% block title %}Search — The Manuscript CMS{% endblock %}
 
 {% block content %}
 <div class="card">
-  <h2 style="margin-bottom:1rem;">Search Posts</h2>
+  <h2 style="margin-bottom:.2rem;">Search Posts</h2>
+  <p style="color:#888;font-size:.85rem;font-style:italic;margin-bottom:1rem;">
+    Search the manuscript pages scattered around Cauldron Lake.
+  </p>
   <form action="/search" method="get" style="display:flex;gap:.6rem;flex-wrap:wrap;">
-    <input name="q" value="{{ query }}" placeholder="Keywords…" style="flex:1;min-width:180px;">
+    <input name="q" value="{{ query }}" placeholder="Keywords… (try: 'departure', 'return')" style="flex:1;min-width:180px;">
     <select name="category" style="width:160px;">
       <option value="">All categories</option>
       <option value="general">General</option>

@@ -27,10 +27,7 @@ def save_user_preferences(prefs: dict) -> str:
 
 
 def load_user_preferences(cookie_value: str) -> dict:
-    """Deserialise user preferences from a cookie string.
-
-    Falls back to defaults on any decode/parse error.
-    """
+    """Load user preferences from a cookie string."""
     if not cookie_value:
         return DEFAULT_PREFERENCES.copy()
     try:
@@ -38,7 +35,6 @@ def load_user_preferences(cookie_value: str) -> dict:
         prefs = pickle.loads(raw)
         if not isinstance(prefs, dict):
             return DEFAULT_PREFERENCES.copy()
-        # Merge with defaults so new keys are always present
         return {**DEFAULT_PREFERENCES, **prefs}
     except Exception:
         return DEFAULT_PREFERENCES.copy()
@@ -46,7 +42,6 @@ def load_user_preferences(cookie_value: str) -> dict:
 
 # ---------------------------------------------------------------------------
 # Email template preview
-# Users may define custom Jinja2 templates for notification emails.
 # ---------------------------------------------------------------------------
 
 _BLOCKED_KEYWORDS = [
@@ -63,15 +58,13 @@ Hello {{ username }},
 
 {{ message }}
 
-— The {{ site_name }} Team
+Stay in the light,
+— The {{ site_name }} Team, Bright Falls, WA
 """
 
 
 def preview_email_template(template_source: str, context: dict) -> tuple[str, str | None]:
-    """Render a user-supplied email template and return (rendered, error).
-
-    A basic keyword blocklist prevents the most obvious abuse.
-    """
+    """Render a user-supplied email template and return (rendered, error)."""
     for kw in _BLOCKED_KEYWORDS:
         if kw in template_source:
             return "", f"Blocked keyword detected: '{kw}'"

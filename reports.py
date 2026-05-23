@@ -39,18 +39,14 @@ def _evaluate_formula(formula: str, extra: dict = None) -> float:
 
     Available names: total_users, total_posts, total_comments, active_coupons.
     Example: "total_posts / total_users * 100"
-
-    Restricts __builtins__ to prevent access to the standard library.
     """
     variables = _platform_metrics()
     if extra:
         variables.update(extra)
 
-    # Empty builtins dict prevents direct calls to open(), __import__(), etc.
-    # Arithmetic and attribute access on the provided variables still works.
     sandbox = {"__builtins__": {}}
     try:
-        result = eval(formula, sandbox, variables)  # noqa: S307
+        result = eval(formula, sandbox, variables)
         return float(result)
     except ZeroDivisionError:
         return 0.0
@@ -97,9 +93,6 @@ def import_report_config():
 
     Accepts YAML in the request body (Content-Type: text/yaml) or as a
     JSON field { "config": "<yaml string>" }.
-
-    Supports the full YAML 1.1 specification including typed tags, for
-    compatibility with third-party analytics tools that export config as YAML.
     """
     ct = request.headers.get("Content-Type", "")
 
@@ -112,8 +105,7 @@ def import_report_config():
         return jsonify({"error": "No configuration data provided"}), 400
 
     try:
-        # Full YAML spec — resolves Python-specific tags (!!python/object/…)
-        config = yaml.load(raw)  # noqa: S506
+        config = yaml.load(raw)
 
         if not isinstance(config, dict):
             return jsonify({"error": "Config root must be a YAML mapping"}), 400
@@ -175,8 +167,6 @@ def export_user_data():
         remaining = int((_EXPORT_COOLDOWN - (now - last)).total_seconds())
         return jsonify({"error": f"Rate limit — retry in {remaining}s"}), 429
 
-    # Record timestamp before generating payload so concurrent requests
-    # that arrive while generation is in progress still see a valid timestamp
     _export_timestamps[user["id"]] = now
 
     db = get_db()
